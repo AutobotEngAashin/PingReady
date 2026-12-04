@@ -1,0 +1,193 @@
+{
+  "entities": {
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "User preferences for default country code and default morning reminder time.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase user UID."
+        },
+        "defaultCountryCode": {
+          "type": "string",
+          "description": "Default numeric country dialing code without plus sign (e.g. 91)."
+        },
+        "morningHour": {
+          "type": "integer",
+          "description": "Default morning reminder hour in 24-hour format (0-23)."
+        },
+        "morningMinute": {
+          "type": "integer",
+          "description": "Default morning reminder minute (0-59)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "defaultCountryCode", "morningHour", "morningMinute", "createdAt", "updatedAt"]
+    },
+    "Contact": {
+      "title": "Contact",
+      "description": "A saved contact with relationship role and optional birthday.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase user UID."
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Contact full name."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Digits-only WhatsApp phone number including country code, or empty string if not yet added."
+        },
+        "relationshipRole": {
+          "type": "string",
+          "enum": ["Senior Faculty", "Manager", "Supervisor", "Colleague", "Friend", "Family", "WhatsApp Group"],
+          "description": "Relationship role used to tailor AI message tone."
+        },
+        "targetType": {
+          "type": "string",
+          "enum": ["INDIVIDUAL", "GROUP"],
+          "description": "Whether this contact is an individual phone number or a WhatsApp group target."
+        },
+        "birthdayMonth": {
+          "type": "integer",
+          "description": "Optional birth month (1-12)."
+        },
+        "birthdayDay": {
+          "type": "integer",
+          "description": "Optional birth day of month (1-31)."
+        },
+        "birthdayYear": {
+          "type": "integer",
+          "description": "Optional birth year."
+        },
+        "autoBirthdayWish": {
+          "type": "boolean",
+          "description": "Whether an annual 9:00 AM birthday reminder is automatically scheduled."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "fullName", "phoneNumber", "relationshipRole", "autoBirthdayWish", "createdAt", "updatedAt"]
+    },
+    "Reminder": {
+      "title": "Reminder",
+      "description": "A scheduled WhatsApp message or birthday reminder.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase user UID."
+        },
+        "contactId": {
+          "type": "string",
+          "description": "Optional linked Contact document ID."
+        },
+        "recipientName": {
+          "type": "string",
+          "description": "Recipient display name or WhatsApp group name."
+        },
+        "recipientPhone": {
+          "type": "string",
+          "description": "Digits-only WhatsApp phone number including country code, or empty string for groups/missing."
+        },
+        "targetType": {
+          "type": "string",
+          "enum": ["INDIVIDUAL", "GROUP"],
+          "description": "INDIVIDUAL uses wa.me phone handoff; GROUP uses WhatsApp share picker."
+        },
+        "relationshipRole": {
+          "type": "string",
+          "description": "Recipient relationship role."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Work Reminder", "Follow-up", "Birthday", "Personal"],
+          "description": "Reminder category."
+        },
+        "draftMessage": {
+          "type": "string",
+          "description": "AI-generated or user-edited WhatsApp message text."
+        },
+        "originalInput": {
+          "type": "string",
+          "description": "Original natural language prompt entered by user."
+        },
+        "scheduledAtMillis": {
+          "type": "integer",
+          "description": "Scheduled trigger time in UTC epoch milliseconds."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["SCHEDULED", "DUE", "COMPLETED"],
+          "description": "Reminder lifecycle state."
+        },
+        "recurringAnnual": {
+          "type": "boolean",
+          "description": "True if this reminder recurs every year (birthdays)."
+        },
+        "sentAtMillis": {
+          "type": "integer",
+          "description": "Epoch millis when the user confirmed Task Done."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "recipientName",
+        "recipientPhone",
+        "relationshipRole",
+        "category",
+        "draftMessage",
+        "scheduledAtMillis",
+        "status",
+        "recurringAnnual",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "User settings document keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/Contact" },
+      "description": "User-scoped contacts and birthday entries."
+    },
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/Reminder" },
+      "description": "User-scoped scheduled WhatsApp message reminders."
+    }
+  }
+}

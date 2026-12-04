@@ -1,0 +1,199 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserSettings(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.defaultCountryCode is string &&
+             data.defaultCountryCode.size() >= 1 &&
+             data.defaultCountryCode.size() <= 5 &&
+             data.defaultCountryCode.matches('^[0-9]+$') &&
+             data.morningHour is int &&
+             data.morningHour >= 0 &&
+             data.morningHour <= 23 &&
+             data.morningMinute is int &&
+             data.morningMinute >= 0 &&
+             data.morningMinute <= 59;
+    }
+
+    function isValidRole(role) {
+      return role in ['Senior Faculty', 'Manager', 'Supervisor', 'Colleague', 'Friend', 'Family', 'WhatsApp Group'];
+    }
+
+    function isValidTargetType(targetType) {
+      return targetType in ['INDIVIDUAL', 'GROUP'];
+    }
+
+    function isValidContact(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.fullName is string &&
+             data.fullName.size() >= 1 &&
+             data.fullName.size() <= 100 &&
+             data.phoneNumber is string &&
+             data.phoneNumber.size() <= 20 &&
+             (data.phoneNumber == '' || data.phoneNumber.matches('^[0-9]{7,20}$')) &&
+             data.relationshipRole is string &&
+             isValidRole(data.relationshipRole) &&
+             (!('targetType' in data) || (data.targetType is string && isValidTargetType(data.targetType))) &&
+             data.autoBirthdayWish is bool &&
+             (!('birthdayMonth' in data) || (data.birthdayMonth is int && data.birthdayMonth >= 1 && data.birthdayMonth <= 12)) &&
+             (!('birthdayDay' in data) || (data.birthdayDay is int && data.birthdayDay >= 1 && data.birthdayDay <= 31)) &&
+             (!('birthdayYear' in data) || (data.birthdayYear is int && data.birthdayYear >= 1900 && data.birthdayYear <= 2100));
+    }
+
+    function isValidCategory(category) {
+      return category in ['Work Reminder', 'Follow-up', 'Birthday', 'Personal'];
+    }
+
+    function isValidReminderStatus(status) {
+      return status in ['SCHEDULED', 'DUE', 'COMPLETED'];
+    }
+
+    function isValidReminder(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             (!('contactId' in data) || (data.contactId is string && data.contactId.size() <= 128)) &&
+             data.recipientName is string &&
+             data.recipientName.size() >= 1 &&
+             data.recipientName.size() <= 100 &&
+             data.recipientPhone is string &&
+             data.recipientPhone.size() <= 20 &&
+             (data.recipientPhone == '' || data.recipientPhone.matches('^[0-9]{7,20}$')) &&
+             (!('targetType' in data) || (data.targetType is string && isValidTargetType(data.targetType))) &&
+             data.relationshipRole is string &&
+             data.relationshipRole.size() >= 1 &&
+             data.relationshipRole.size() <= 40 &&
+             data.category is string &&
+             isValidCategory(data.category) &&
+             data.draftMessage is string &&
+             data.draftMessage.size() >= 1 &&
+             data.draftMessage.size() <= 2000 &&
+             (!('originalInput' in data) || (data.originalInput is string && data.originalInput.size() <= 500)) &&
+             data.scheduledAtMillis is int &&
+             data.scheduledAtMillis > 0 &&
+             data.status is string &&
+             isValidReminderStatus(data.status) &&
+             data.recurringAnnual is bool &&
+             (!('sentAtMillis' in data) || (data.sentAtMillis is int && data.sentAtMillis > 0));
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'defaultCountryCode', 'morningHour', 'morningMinute', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'defaultCountryCode', 'morningHour', 'morningMinute', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidUserSettings(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserSettings(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['defaultCountryCode', 'morningHour', 'morningMinute', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /contacts/{contactId} {
+        allow get: if isOwner(userId) && isValidId(contactId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(contactId) &&
+                         incoming().keys().hasAll(['userId', 'fullName', 'phoneNumber', 'relationshipRole', 'autoBirthdayWish', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'fullName', 'phoneNumber', 'relationshipRole', 'targetType', 'birthdayMonth', 'birthdayDay', 'birthdayYear', 'autoBirthdayWish', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp &&
+                         incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp &&
+                         incoming().updatedAt <= request.time &&
+                         isValidContact(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(contactId) &&
+                         isValidContact(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp &&
+                         incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phoneNumber', 'relationshipRole', 'targetType', 'birthdayMonth', 'birthdayDay', 'birthdayYear', 'autoBirthdayWish', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(contactId);
+      }
+
+      match /reminders/{reminderId} {
+        allow get: if isOwner(userId) && isValidId(reminderId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(reminderId) &&
+                         incoming().keys().hasAll(['userId', 'recipientName', 'recipientPhone', 'relationshipRole', 'category', 'draftMessage', 'scheduledAtMillis', 'status', 'recurringAnnual', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'contactId', 'recipientName', 'recipientPhone', 'targetType', 'relationshipRole', 'category', 'draftMessage', 'originalInput', 'scheduledAtMillis', 'status', 'recurringAnnual', 'sentAtMillis', 'createdAt', 'updatedAt']) &&
+                         incoming().status in ['SCHEDULED', 'DUE'] &&
+                         !('sentAtMillis' in incoming()) &&
+                         incoming().createdAt is timestamp &&
+                         incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp &&
+                         incoming().updatedAt <= request.time &&
+                         isValidReminder(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(reminderId) &&
+                         existing().status != 'COMPLETED' &&
+                         isValidReminder(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp &&
+                         incoming().updatedAt <= request.time && (
+                           // Action 1: Edit reminder details / draft / phone / time / due state
+                           (incoming().status in ['SCHEDULED', 'DUE'] &&
+                            !('sentAtMillis' in incoming()) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['contactId', 'recipientName', 'recipientPhone', 'targetType', 'relationshipRole', 'category', 'draftMessage', 'scheduledAtMillis', 'status', 'recurringAnnual', 'updatedAt'])) ||
+                           // Action 2: Snooze reminder
+                           (incoming().status == 'SCHEDULED' &&
+                            !('sentAtMillis' in incoming()) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['scheduledAtMillis', 'status', 'updatedAt'])) ||
+                           // Action 3: Confirm Task Done (Mark as Sent)
+                           (incoming().status == 'COMPLETED' &&
+                            'sentAtMillis' in incoming() &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['draftMessage', 'status', 'sentAtMillis', 'updatedAt']))
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(reminderId);
+      }
+    }
+  }
+}

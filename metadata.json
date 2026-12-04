@@ -1,0 +1,6 @@
+{
+  "name": "PingReady",
+  "description": "AI-powered WhatsApp message and birthday reminder scheduler with smart drafting, reliable notifications, one-tap WhatsApp handoff, and Task Done confirmation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
